@@ -14,6 +14,7 @@ MENU = [
     ('棚表を作り直す', 'tana/hyou.py'),
     ('古い描き方の棚（四角形＋レコード「仕様」）を「棚」に置き換える', 'tana/okikae.py'),
     ('図枠（日付・Plan Name・Designer・Director）をファイル名と案件台帳にそろえる', 'ai/zuwaku.py'),
+    ('図枠で邸名に上書きされた文字（縮尺・凡例・Drawing Name）を元に戻す', 'ai/zuwaku_modosu.py'),
 ]
 
 # 表の中から呼ばれたとき（引数つき）に動かすもの

@@ -8,7 +8,7 @@
 #    Googleドライブの「00_AI・仕組み/図面の担当一覧.csv」を引く（案件台帳から書き出したもの）。
 #    名前は GitHub に入れない（このファイルは公開）。
 # 日付：日付だけが書いてある文字（例 2026.11.06）をすべて書き換える。
-# Plan Name など：見出しの文字（Plan Name / Designer / Director）の右、同じ高さにある文字を書き換える。
+# 見出し（Plan Name など）の右にある文字は書き換えない（2026-12-18 縮尺・凡例・Drawing Name の文字を邸名で上書きしたため、やめた）。
 # シンボルの中・ビューポートの注釈の中も見る。見つからない所・分からない所は触らない。
 # 動かし方（ZUWAKU_MODE）：なし＝「AI」ボタンから（結果を知らせる）／'auto'＝棚の番号の自動振り直しから（何も出さない）
 import vs, os, re, csv, io
@@ -17,7 +17,6 @@ PAT_FILE = re.compile(r'\s*(\d{4})[.\-_/]?(\d{1,2})[.\-_/]?(\d{1,2})[\s._\-]*(.*
 PAT_TEXT = re.compile(r'\d{4}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2}')
 PAT_CODE = re.compile(r'^(\d{5})_')
 CSV_NAME = os.path.join('00_AI・仕組み', '図面の担当一覧.csv')
-LABELS = {'plan name': 'plan', 'designer': 'designer', 'director': 'director'}
 
 try:
     _mode = ZUWAKU_MODE
@@ -98,45 +97,16 @@ else:
     vs.ForEachObject(_cb, "(INSYMBOL & INVIEWPORT & (T=TEXT))")
     _log.append('入れたい ' + repr(want) + ' 文字の数 ' + str(len(texts)))
 
-    def _lines(s):
-        return re.split(r'\r\n|\r|\n', s)
-
-    def _keys(s):
-        return [LABELS.get(l.strip().lower().rstrip('.:： ')) for l in _lines(s)]
-
     targets = []   # (h, 今の文字, 入れる文字)
     for h, s, p, x1, y1, x2, y2 in texts:
         if PAT_TEXT.fullmatch(s):
             targets.append((h, s, want['date']))
         if 'director' in want and s in _directors:
             targets.append((h, s, want['director']))
-        keys = _keys(s)
-        if not any(keys):
-            continue
-        _log.append('見出し ' + repr(s))
-        cy, hh = (y1 + y2) / 2, (y1 - y2)
-        best = None
-        for h2, s2, p2, a1, b1, a2, b2 in texts:
-            if p2 != p or h2 == h or a1 <= x2 or any(_keys(s2)):
-                continue
-            if abs((b1 + b2) / 2 - cy) > max(hh, b1 - b2) * 0.6:
-                continue
-            if best is None or a1 < best[1]:
-                best = (h2, a1, s2)
-        if not best:
-            _log.append('  右に文字なし')
-            continue
-        _log.append('  右の文字 ' + repr(best[2]))
-        vals = _lines(best[2])
-        if len(vals) != len(keys):
-            _log.append('  行の数が違うので触らない')
-            continue
-        sep = '\r' if '\r' in best[2] else '\n'
-        newvals = [want[k] if k in want else v for k, v in zip(keys, vals)]
-        targets.append((best[0], best[2], sep.join(newvals)))
 
     # Plan Name：シンボル「邸名」の中の文字（1つだけのとき）
     sd = vs.GetObject(SYM_PLAN)
+    plan_ok = False
     if 'plan' in want and sd:
         inner = []
         h = vs.FInSymDef(sd)
@@ -146,7 +116,12 @@ else:
             h = vs.NextObj(h)
         _log.append('シンボル「' + SYM_PLAN + '」の中の文字 ' + str(len(inner)) + 'つ')
         if len(inner) == 1:
+            plan_ok = True
             targets.append((inner[0], (vs.GetText(inner[0]) or '').strip(), want['plan']))
+
+    if 'plan' in want and not plan_ok:
+        del want['plan']
+        _msgs.append('シンボル「' + SYM_PLAN + '」（文字が1つだけ）がないので、Plan Name はそのままにしました。')
 
     n = 0
     for h, s, new in targets:
